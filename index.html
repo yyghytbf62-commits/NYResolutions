@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>New Year’s resolutions</title>
+<meta name="claude:search" content="A tracker for New Year’s resolutions, kept year by year. Add goals, record progress with a slider, mark them done and carry unfinished ones into the next year.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef1fb;--card:#fff;--ink:#17204a;--mute:#5a628a;--line:#cfd5ee;--acc:#3a47d5;--on:#fff;--done:#13795b}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10152e;--card:#1a2142;--ink:#eef0ff;--mute:#a7aed4;--line:#333c68;--acc:#f2c14e;--on:#17204a;--done:#5fd3a8}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10152e;--card:#1a2142;--ink:#eef0ff;--mute:#a7aed4;--line:#333c68;--acc:#f2c14e;--on:#17204a;--done:#5fd3a8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1.25rem 1rem 3rem}
+h1{font-size:1.1rem;margin:0}
+nav{display:flex;align-items:center;justify-content:space-between}
+#year{font-size:clamp(4.5rem,28vw,8rem);font-weight:800;line-height:1.1;letter-spacing:-.04em}
+select,button,input{font:inherit;color:inherit;border-radius:.5rem;border:1px solid var(--line);background:var(--card);padding:.5rem .75rem;min-height:2.75rem}
+button{cursor:pointer}
+.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:800}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h2{font-size:1.25rem;margin:2rem 0 0}
+form{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+form input{flex:1 0 100%;min-width:0}
+form select{flex:1}
+ul{list-style:none;padding:0;margin:0}
+li{background:var(--card);border-radius:.75rem;padding:1rem;margin-bottom:.75rem}
+li p{margin:0;font-weight:800;overflow-wrap:anywhere}
+li.done p{text-decoration:line-through;color:var(--done)}
+.prog{display:flex;align-items:center;gap:.75rem}
+.prog input{flex:1;padding:0;border:0;accent-color:var(--acc)}
+.acts{display:flex;flex-wrap:wrap;gap:.5rem}
+.acts button{font-size:.9rem}
+.mute{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>New Year’s resolutions</h1>
+<nav><button id="prev" aria-label="Previous year">‹</button><div id="year" aria-live="polite"></div><button id="next" aria-label="Next year">›</button></nav>
+<div id="summary" class="mute">Loading your resolutions…</div>
+<form id="form"><input id="text" aria-label="New resolution" placeholder="This year I will…" maxlength="200"><select id="freq" aria-label="How often"><option value="">One-off</option><option value="day">Once a day</option><option value="month">Once a month</option></select><button class="primary" id="add" disabled>Add</button></form>
+<ul id="list"></ul>
+<h2>I want to learn how to…</h2>
+<form id="form2"><input id="text2" aria-label="Something to learn" placeholder="e.g. make sourdough" maxlength="200"><select id="freq2" aria-label="How often"><option value="">One-off</option><option value="day">Once a day</option><option value="month">Once a month</option></select><button class="primary" id="add2" disabled>Add</button></form>
+<ul id="list2"></ul>
+<div class="acts"><button id="export">Export backup</button><button id="import">Import backup</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+<p id="msg" class="mute" role="status"></p>
+<p id="status" class="mute" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let year=new Date().getFullYear(),items={},rows={},ready=false;
+const KEY='resolutions';
+const say=m=>$('status').textContent=m;
+
+function save(id,data){
+  if(data)items[id]=data;else delete items[id];
+  render();
+  try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){say('This browser can’t save. Your changes will be lost when you close the page.')}
+}
+const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+function makeRow(id){
+  const li=document.createElement('li');
+  li.innerHTML='<p></p><div class="tick"><button data-a="tick"></button> <span class="mute"></span></div><div class="prog"><input type="range" min="0" max="100" step="5" aria-label="Progress"><span></span></div><div class="acts"><button data-a="done"></button><button data-a="carry"></button><button data-a="del">Delete</button></div>';
+  const r=li.querySelector('input');
+  r.oninput=()=>li.querySelector('.prog span').textContent=r.value+'%';
+  r.onchange=()=>save(id,{...items[id],progress:+r.value});
+  li.onclick=e=>{
+    const b=e.target.closest('button'),it=items[id];if(!b)return;
+    if(b.dataset.a==='tick'){const k=period(it.freq),t=it.ticks||[];save(id,{...it,ticks:t.includes(k)?t.filter(x=>x!==k):[...t,k]})}
+    if(b.dataset.a==='done')save(id,{...it,progress:it.progress===100?0:100});
+    if(b.dataset.a==='carry')save(newId(),{year:it.year+1,text:it.text,freq:it.freq||'',kind:it.kind||'',progress:0,from:id,created:Date.now()});
+    if(b.dataset.a==='del'){
+      if(b.textContent==='Delete'){b.textContent='Tap again to delete';setTimeout(()=>b.textContent='Delete',3000)}
+      else save(id,null);
+    }
+  };
+  return li;
+}
+function period(f){
+  const d=new Date(),m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  return f==='day'?m+'-'+String(d.getDate()).padStart(2,'0'):m;
+}
+function render(){
+  $('year').textContent=year;
+  if(!ready)return;
+  const ids=Object.keys(items).filter(i=>items[i].year===year).sort((a,b)=>items[a].created-items[b].created);
+  for(const id in rows)if(!ids.includes(id)){rows[id].remove();delete rows[id]}
+  ids.forEach((id,n)=>{
+    const it=items[id],list=$(it.kind==='learn'?'list2':'list'),li=rows[id]||(rows[id]=makeRow(id)),r=li.querySelector('input');
+    li.querySelector('p').textContent=it.text;
+    li.className=it.progress===100?'done':'';
+    if(document.activeElement!==r)r.value=it.progress;
+    li.querySelector('.prog span').textContent=it.progress+'%';
+    const f=it.freq,t=it.ticks||[],now=f&&t.includes(period(f)),live=year===new Date().getFullYear();
+    li.querySelector('.prog').style.display=f?'none':'';
+    li.querySelector('.tick').style.display=f?'':'none';
+    if(f){
+      const b=li.querySelector('[data-a=tick]'),word=f==='day'?'today':'this month';
+      b.textContent=(now?'✓ Done ':'Tick off ')+word;
+      b.className=now?'primary':'';b.disabled=!live||it.progress===100;
+      li.querySelector('.tick span').textContent=t.length+(f==='day'?(t.length===1?' day':' days'):' of 12 months');
+    }
+    li.querySelector('[data-a=done]').textContent=it.progress===100?'Reopen':'Mark done';
+    const c=li.querySelector('[data-a=carry]'),has=Object.values(items).some(x=>x.from===id);
+    c.textContent=has?'Copied to '+(year+1):'Copy to '+(year+1);c.disabled=has;
+    if(li.parentNode!==list)list.appendChild(li);
+  });
+  const done=ids.filter(i=>items[i].progress===100).length;
+  $('summary').textContent=ids.length?done+' of '+ids.length+' achieved':'Nothing for '+year+' yet. Add your first one below.';
+}
+$('prev').onclick=()=>{year--;render()};
+$('next').onclick=()=>{year++;render()};
+for(const [n,kind] of [['',''],['2','learn']])$('form'+n).onsubmit=e=>{
+  e.preventDefault();
+  const t=$('text'+n).value.trim();if(!t||!ready)return;
+  save(newId(),{year,text:t,kind,freq:$('freq'+n).value,progress:0,created:Date.now()});
+  $('text'+n).value='';
+};
+function start(){ready=true;$('add').disabled=$('add2').disabled=false;render()}
+function local(){
+  try{items=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+  say('Saved in this browser only.');start();
+}
+const note=m=>$('msg').textContent=m;
+let downloads=null;
+if(window.claude&&window.claude.use)claude.use('downloads').then(d=>{downloads=d;if(!d)$('export').hidden=true});
+$('export').onclick=async()=>{
+  const data=JSON.stringify(items,null,2),filename='resolutions-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  try{
+    if(downloads)await downloads.save({filename,data});
+    else if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=filename;a.click()}
+    else return note('Export isn’t ready yet. Try again in a moment.');
+    note('Backup exported.');
+  }catch(e){note('The backup wasn’t saved. Tap Export backup to try again.')}
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const good=Object.entries(JSON.parse(await f.text())).filter(([,x])=>x&&typeof x.text==='string'&&Number.isInteger(x.year));
+    if(!good.length)throw 0;
+    for(const [id,x] of good)items[id]={...x,progress:Math.min(100,Math.max(0,+x.progress||0)),created:+x.created||Date.now(),freq:['day','month'].includes(x.freq)?x.freq:'',ticks:Array.isArray(x.ticks)?x.ticks:[]};
+    save(good[0][0],items[good[0][0]]);
+    note('Imported '+good.length+(good.length===1?' resolution.':' resolutions.'));
+  }catch(err){note('That file isn’t a resolutions backup. Choose a .json file made with Export backup.')}
+  e.target.value='';
+};
+local();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+</script>
+</body>
+</html>
